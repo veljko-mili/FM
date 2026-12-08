@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4e79">
+<title>FM Održavanje</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>FM Održavanje</h1>
+</header>
+
+<main>
+  <!-- PREGLED -->
+  <section id="view-pregled" class="view">
+    <div class="stats" id="stats"></div>
+    <h2>Hitno i kasni</h2>
+    <div id="urgent-list" class="list"></div>
+    <h2>Preventiva u narednih 7 dana</h2>
+    <div id="due-list" class="list"></div>
+  </section>
+
+  <!-- NALOZI -->
+  <section id="view-nalozi" class="view" hidden>
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Pretraga…">
+      <select id="filter-status">
+        <option value="otvoreni">Otvoreni</option>
+        <option value="">Svi</option>
+        <option value="prijavljeno">Prijavljeno</option>
+        <option value="u_toku">U toku</option>
+        <option value="ceka">Čeka deo / izvođača</option>
+        <option value="zavrseno">Završeno</option>
+      </select>
+    </div>
+    <div id="wo-list" class="list"></div>
+  </section>
+
+  <!-- PREVENTIVA -->
+  <section id="view-preventiva" class="view" hidden>
+    <div id="pm-list" class="list"></div>
+  </section>
+
+  <!-- PODESAVANJA -->
+  <section id="view-podesavanja" class="view" hidden>
+    <h2>Backup podataka</h2>
+    <p class="muted">Podaci se čuvaju samo na ovom uređaju, u ovom browseru. Redovno izvezi backup.</p>
+    <button class="btn" id="btn-export">Izvezi (JSON)</button>
+    <label class="btn secondary">Uvezi (JSON)<input type="file" id="file-import" accept="application/json" hidden></label>
+    <h2>Opasna zona</h2>
+    <button class="btn danger" id="btn-clear">Obriši sve podatke</button>
+  </section>
+</main>
+
+<button class="fab" id="fab" aria-label="Dodaj">+</button>
+
+<nav class="tabs">
+  <button data-view="pregled" class="active">📊<span>Pregled</span></button>
+  <button data-view="nalozi">🛠️<span>Nalozi</span></button>
+  <button data-view="preventiva">🗓️<span>Preventiva</span></button>
+  <button data-view="podesavanja">⚙️<span>Podešavanja</span></button>
+</nav>
+
+<!-- Forma: radni nalog -->
+<dialog id="dlg-wo">
+  <form id="form-wo" method="dialog">
+    <h2 id="wo-title">Novi nalog</h2>
+    <label>Naslov *<input name="naslov" required></label>
+    <div class="row">
+      <label>Tip
+        <select name="tip">
+          <option value="kvar">Kvar</option>
+          <option value="preventiva">Preventiva</option>
+          <option value="ostalo">Ostalo</option>
+        </select>
+      </label>
+      <label>Prioritet
+        <select name="prioritet">
+          <option value="nizak">Nizak</option>
+          <option value="srednji" selected>Srednji</option>
+          <option value="visok">Visok</option>
+          <option value="hitan">Hitan</option>
+        </select>
+      </label>
+    </div>
+    <label>Lokacija<input name="lokacija" list="dl-lokacije" placeholder="npr. Zgrada A, 2. sprat"></label>
+    <label>Oprema<input name="oprema" list="dl-oprema" placeholder="npr. Klima komora K1"></label>
+    <label>Opis<textarea name="opis" rows="3"></textarea></label>
+    <div class="row">
+      <label>Status
+        <select name="status">
+          <option value="prijavljeno">Prijavljeno</option>
+          <option value="u_toku">U toku</option>
+          <option value="ceka">Čeka deo / izvođača</option>
+          <option value="zavrseno">Završeno</option>
+        </select>
+      </label>
+      <label>Rok<input type="date" name="rok"></label>
+    </div>
+    <div class="row">
+      <label>Izvršilac<input name="izvrsilac" list="dl-izvrsioci"></label>
+      <label>Trošak (RSD)<input type="number" name="trosak" min="0" step="any"></label>
+    </div>
+    <label>Napomena / šta je urađeno<textarea name="napomena" rows="2"></textarea></label>
+    <p class="muted" id="wo-meta"></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="wo-delete">Obriši</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn secondary" data-close>Otkaži</button>
+      <button type="submit" class="btn" value="save">Sačuvaj</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Forma: preventivni plan -->
+<dialog id="dlg-pm">
+  <form id="form-pm" method="dialog">
+    <h2 id="pm-title">Novi preventivni plan</h2>
+    <label>Naziv aktivnosti *<input name="naziv" required placeholder="npr. Zamena filtera"></label>
+    <label>Lokacija<input name="lokacija" list="dl-lokacije"></label>
+    <label>Oprema<input name="oprema" list="dl-oprema"></label>
+    <div class="row">
+      <label>Interval (dana) *<input type="number" name="interval" min="1" required value="30"></label>
+      <label>Poslednje izvršenje<input type="date" name="poslednje"></label>
+    </div>
+    <label>Uputstvo / napomena<textarea name="napomena" rows="2"></textarea></label>
+    <div class="actions">
+      <button type="button" class="btn danger" id="pm-delete">Obriši</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn secondary" data-close>Otkaži</button>
+      <button type="submit" class="btn" value="save">Sačuvaj</button>
+    </div>
+  </form>
+</dialog>
+
+<datalist id="dl-lokacije"></datalist>
+<datalist id="dl-oprema"></datalist>
+<datalist id="dl-izvrsioci"></datalist>
+
+<script src="app.js"></script>
+</body>
+</html>
