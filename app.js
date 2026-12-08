@@ -25,6 +25,7 @@ function load() {
 function save() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
   render();
+  if (modelModule) modelModule.onDataChanged();
 }
 function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
@@ -106,6 +107,7 @@ function woCard(n) {
       <span class="tag">${PRIORITET[n.prioritet]}</span>
       ${n.rok ? `<span class="tag ${late ? 'late' : ''}">Rok ${fmt(n.rok)}</span>` : ''}
       ${n.izvrsilac ? `<span class="tag">👤 ${esc(n.izvrsilac)}</span>` : ''}
+      ${n.elementGuid ? '<span class="tag">🧊 Model</span>' : ''}
     </div>
   </div>`;
 }
@@ -179,8 +181,25 @@ function showView(v) {
   currentView = v;
   document.querySelectorAll('.view').forEach(s => { s.hidden = s.id !== 'view-' + v; });
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
-  $('#fab').hidden = v === 'podesavanja';
+  $('#fab').hidden = v === 'podesavanja' || v === 'model';
+  document.body.classList.toggle('model-mode', v === 'model');
   window.scrollTo(0, 0);
+  if (v === 'model') loadModelModule().then(m => m.onShown());
+}
+
+// 3D model se učitava tek kad se otvori tab "Model" (biblioteke su velike).
+let modelModule = null;
+let modelLoading = null;
+function loadModelModule() {
+  if (!modelLoading) {
+    modelLoading = import('./model.js').then(m => { modelModule = m; m.init(); return m; })
+      .catch(err => { modelLoading = null; alert('3D prikaz nije mogao da se učita: ' + err.message); throw err; });
+  }
+  return modelLoading;
+}
+function showInModel(guid) {
+  showView('model');
+  loadModelModule().then(m => m.selectByGuid(guid));
 }
 document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
 
@@ -203,11 +222,28 @@ function openOrder(id, preset) {
   }
   $('#wo-title').textContent = editingWo ? `Nalog #${editingWo.broj}` : 'Novi nalog';
   $('#wo-delete').hidden = !editingWo;
+  updateLinkedElement();
   $('#wo-meta').textContent = editingWo
     ? `Kreirano ${fmt(editingWo.kreirano)}` + (editingWo.zavrseno ? ` · Završeno ${fmt(editingWo.zavrseno)}` : '')
     : '';
   dlgWo.showModal();
 }
+
+function updateLinkedElement() {
+  const guid = formWo.elements.elementGuid.value;
+  $('#wo-element').hidden = !guid;
+  $('#wo-element-name').textContent = formWo.elements.elementNaziv.value || guid;
+}
+$('#wo-element-show').addEventListener('click', () => {
+  const guid = formWo.elements.elementGuid.value;
+  dlgWo.close();
+  if (guid) showInModel(guid);
+});
+$('#wo-element-unlink').addEventListener('click', () => {
+  formWo.elements.elementGuid.value = '';
+  formWo.elements.elementNaziv.value = '';
+  updateLinkedElement();
+});
 
 formWo.addEventListener('submit', e => {
   const data = Object.fromEntries(new FormData(formWo));
@@ -331,6 +367,9 @@ $('#btn-clear').addEventListener('click', () => {
     save();
   }
 });
+
+// ---------- Veza sa 3D modelom (model.js) ----------
+window.FM = { db: () => db, openOrder, showInModel, STATUS };
 
 // ---------- Start ----------
 render();

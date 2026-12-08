@@ -7,6 +7,7 @@
 <title>FM Održavanje</title>
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 </head>
 <body>
 <header class="top">
@@ -44,6 +45,30 @@
     <div id="pm-list" class="list"></div>
   </section>
 
+  <!-- 3D MODEL -->
+  <section id="view-model" class="view" hidden>
+    <div class="model-bar">
+      <label class="btn small">📂 Učitaj IFC<input type="file" id="ifc-file" accept=".ifc" hidden disabled></label>
+      <button class="btn small secondary" id="btn-model-fit">⤢ Ceo model</button>
+      <button class="btn small secondary" id="btn-model-remove">🗑</button>
+      <span class="muted" id="model-status"></span>
+    </div>
+    <div class="model-layout">
+      <div class="model-view">
+        <canvas id="model-canvas"></canvas>
+        <div class="model-empty" id="model-empty">Učitaj IFC model (Revit: File → Export → IFC)</div>
+      </div>
+      <div class="model-side">
+        <div class="model-seg">
+          <button data-panel="tree" class="active">Stablo</button>
+          <button data-panel="props">Svojstva</button>
+        </div>
+        <div id="model-tree" class="model-panel"></div>
+        <div id="model-props" class="model-panel" hidden></div>
+      </div>
+    </div>
+  </section>
+
   <!-- PODESAVANJA -->
   <section id="view-podesavanja" class="view" hidden>
     <h2>Backup podataka</h2>
@@ -61,6 +86,7 @@
   <button data-view="pregled" class="active">📊<span>Pregled</span></button>
   <button data-view="nalozi">🛠️<span>Nalozi</span></button>
   <button data-view="preventiva">🗓️<span>Preventiva</span></button>
+  <button data-view="model">🧊<span>Model</span></button>
   <button data-view="podesavanja">⚙️<span>Podešavanja</span></button>
 </nav>
 
@@ -88,6 +114,13 @@
     </div>
     <label>Lokacija<input name="lokacija" list="dl-lokacije" placeholder="npr. Zgrada A, 2. sprat"></label>
     <label>Oprema<input name="oprema" list="dl-oprema" placeholder="npr. Klima komora K1"></label>
+    <input type="hidden" name="elementGuid">
+    <input type="hidden" name="elementNaziv">
+    <div class="linked-el" id="wo-element" hidden>
+      🧊 <span id="wo-element-name"></span>
+      <button type="button" class="btn small secondary" id="wo-element-show">Prikaži u modelu</button>
+      <button type="button" class="btn small secondary" id="wo-element-unlink" title="Ukloni vezu">✕</button>
+    </div>
     <label>Opis<textarea name="opis" rows="3"></textarea></label>
     <div class="row">
       <label>Status
