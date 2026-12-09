@@ -125,8 +125,9 @@ public partial class ModelView : UserControl
         StatusText.Text = $"Učitavam {Path.GetFileName(path)}…";
         Progress.Value = 0;
         Progress.Visibility = Visibility.Visible;
-        var progress = new Progress<int>(p => Progress.Value = p);
-        IProgress<int> report = progress;
+        // Napredak se javlja iz pozadinske niti – traku ažuriramo preko Dispatcher-a
+        var dispatcher = Dispatcher;
+        IProgress<int> report = new DispatcherProgress(p => Progress.Value = p, dispatcher);
         var sw = Stopwatch.StartNew();
 
         try
@@ -436,5 +437,17 @@ public partial class ModelView : UserControl
         expand.Setters.Add(new Setter(TreeViewItem.IsExpandedProperty, true));
         Tree.Resources[typeof(TreeViewItem)] = expand;
         Tree.ItemsSource = filtered;
+    }
+}
+
+/// <summary>IProgress koji uvek prosleđuje vrednost UI niti (ne zavisi od SynchronizationContext-a).</summary>
+internal sealed class DispatcherProgress(Action<int> action, System.Windows.Threading.Dispatcher dispatcher) : IProgress<int>
+{
+    private int _last = -1;
+
+    public void Report(int value)
+    {
+        if (Interlocked.Exchange(ref _last, value) == value) return;
+        dispatcher.BeginInvoke(action, value);
     }
 }

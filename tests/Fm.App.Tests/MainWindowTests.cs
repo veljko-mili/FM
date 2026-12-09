@@ -40,6 +40,8 @@ public class MainWindowTests
         Exception? error = null;
         var t = new Thread(() =>
         {
+            // Kao u pravom programu: async nastavci se vraćaju u UI nit
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             try { action(); }
             catch (Exception ex) { error = ex; }
             finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
