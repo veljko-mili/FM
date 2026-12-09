@@ -1,0 +1,297 @@
+using Xbim.Common.Configuration;
+using Xbim.Ifc;
+using Xbim.Ifc4.Interfaces;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Fm.Ifc;
+
+/// <summary>Osnovni podaci o elementu modela.</summary>
+public sealed class ElementInfo
+{
+    public required int Label { get; init; }
+    public required string GlobalId { get; init; }
+    public required string Name { get; init; }
+    public required string IfcType { get; init; }
+    public required string Category { get; init; }
+    public string? Storey { get; set; }
+    public string? Tag { get; init; }
+
+    public string DisplayName => string.IsNullOrWhiteSpace(Name) ? IfcType : Name;
+    public string LongName => $"{DisplayName} ({Category})";
+}
+
+public sealed class CategoryNode
+{
+    public required string Name { get; init; }
+    public List<ElementInfo> Elements { get; } = new();
+}
+
+public sealed class StoreyNode
+{
+    public required string Name { get; init; }
+    public double Elevation { get; init; }
+    public List<CategoryNode> Categories { get; } = new();
+    public int Count => Categories.Sum(c => c.Elements.Count);
+}
+
+public sealed record PropertyValue(string Name, string Value);
+public sealed record PropertyGroup(string Name, IReadOnlyList<PropertyValue> Properties);
+
+/// <summary>
+/// Učitan IFC model: stablo elemenata (sprat → kategorija → element) i svojstva.
+/// Radi na svim platformama; 3D geometriju pravi <see cref="GeometryBuilder"/>.
+/// </summary>
+public sealed class IfcModel : IDisposable
+{
+    private static readonly object InitLock = new();
+    private static bool _initialized;
+
+    public IfcStore Store { get; }
+    public string FilePath { get; }
+    public IReadOnlyList<StoreyNode> Tree { get; }
+    public IReadOnlyDictionary<int, ElementInfo> Elements { get; }
+    public IReadOnlyDictionary<string, ElementInfo> ByGlobalId { get; }
+
+    private IfcModel(IfcStore store, string path, List<StoreyNode> tree, Dictionary<int, ElementInfo> elements)
+    {
+        Store = store;
+        FilePath = path;
+        Tree = tree;
+        Elements = elements;
+        ByGlobalId = elements.Values
+            .Where(e => !string.IsNullOrEmpty(e.GlobalId))
+            .GroupBy(e => e.GlobalId)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+    }
+
+    /// <summary>Jednom po procesu podešava xBIM (memorijski model + geometrija).</summary>
+    public static void EnsureInitialized()
+    {
+        lock (InitLock)
+        {
+            if (_initialized) return;
+            if (!XbimServices.Current.IsConfigured)
+                XbimServices.Current.ConfigureServices(s => s.AddXbimToolkit(c =>
+                {
+                    c.AddMemoryModel();
+                    // Geometrijski motor je nativna Windows biblioteka; čitanje stabla i svojstava radi svuda.
+                    if (OperatingSystem.IsWindows()) c.AddGeometryServices();
+                }));
+            _initialized = true;
+        }
+    }
+
+    public static IfcModel Open(string path, Action<int>? progress = null)
+    {
+        EnsureInitialized();
+        var store = IfcStore.Open(path, null, -1, (p, _) => progress?.Invoke(p));
+        try
+        {
+            var (tree, elements) = BuildTree(store);
+            return new IfcModel(store, Path.GetFullPath(path), tree, elements);
+        }
+        catch
+        {
+            store.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Element po labeli; elementi van stabla (npr. bez sprata) se prave na zahtev.</summary>
+    public ElementInfo? Find(int label)
+    {
+        if (Elements.TryGetValue(label, out var e)) return e;
+        return Store.Instances[label] is IIfcProduct p ? Info(p) : null;
+    }
+
+    // ---------- Stablo ----------
+    private static readonly HashSet<string> SkipTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "IFCOPENINGELEMENT", "IFCANNOTATION", "IFCGRID", "IFCVIRTUALELEMENT",
+    };
+
+    private static ElementInfo Info(IIfcProduct p) => new()
+    {
+        Label = p.EntityLabel,
+        GlobalId = p.GlobalId.ToString() ?? "",
+        Name = p.Name?.ToString() ?? "",
+        IfcType = p.ExpressType.ExpressNameUpper,
+        Category = Categories.Of(p.ExpressType.ExpressNameUpper),
+        Tag = (p as IIfcElement)?.Tag?.ToString(),
+    };
+
+    private static (List<StoreyNode>, Dictionary<int, ElementInfo>) BuildTree(IfcStore store)
+    {
+        var elements = new Dictionary<int, ElementInfo>();
+        var placed = new HashSet<int>();
+        var storeys = new List<(string Name, double Elevation, List<ElementInfo> Items)>();
+
+        foreach (var s in store.Instances.OfType<IIfcBuildingStorey>())
+        {
+            var items = new List<ElementInfo>();
+            CollectContained(s, items, placed, elements);
+            var name = s.Name?.ToString();
+            if (string.IsNullOrWhiteSpace(name)) name = s.LongName?.ToString();
+            if (string.IsNullOrWhiteSpace(name)) name = $"Sprat #{s.EntityLabel}";
+            foreach (var e in items) e.Storey = name;
+            storeys.Add((name, s.Elevation ?? 0, items));
+        }
+
+        // Elementi bez sprata (npr. teren ili model bez prostorne strukture)
+        var rest = new List<ElementInfo>();
+        foreach (var p in store.Instances.OfType<IIfcProduct>())
+        {
+            if (placed.Contains(p.EntityLabel) || p is IIfcSpatialStructureElement and not IIfcSpace and not IIfcSite) continue;
+            if (p.Representation is null || SkipTypes.Contains(p.ExpressType.ExpressNameUpper)) continue;
+            var info = Info(p);
+            elements[info.Label] = info;
+            rest.Add(info);
+        }
+
+        var tree = storeys
+            .OrderBy(s => s.Elevation)
+            .Select(s => MakeNode(s.Name, s.Elevation, s.Items))
+            .Where(n => n.Count > 0)
+            .ToList();
+        if (rest.Count > 0) tree.Add(MakeNode("Bez sprata", double.MaxValue, rest));
+        return (tree, elements);
+    }
+
+    private static void CollectContained(IIfcSpatialElement spatial, List<ElementInfo> items, HashSet<int> placed, Dictionary<int, ElementInfo> elements)
+    {
+        void Add(IIfcProduct p)
+        {
+            if (SkipTypes.Contains(p.ExpressType.ExpressNameUpper) || !placed.Add(p.EntityLabel)) return;
+            var info = Info(p);
+            elements[info.Label] = info;
+            items.Add(info);
+            // Delovi sklopova (npr. zid-zavesa, stepenice)
+            foreach (var part in p.IsDecomposedBy.SelectMany(r => r.RelatedObjects).OfType<IIfcProduct>()) Add(part);
+        }
+
+        foreach (var p in spatial.ContainsElements.SelectMany(r => r.RelatedElements)) Add(p);
+
+        // Prostorije i elementi u njima
+        foreach (var child in spatial.IsDecomposedBy.SelectMany(r => r.RelatedObjects).OfType<IIfcSpatialElement>())
+        {
+            if (child is IIfcSpace space) Add(space);
+            CollectContained(child, items, placed, elements);
+        }
+    }
+
+    private static StoreyNode MakeNode(string name, double elevation, List<ElementInfo> items)
+    {
+        var node = new StoreyNode { Name = name, Elevation = elevation };
+        foreach (var g in items.GroupBy(e => e.Category).OrderBy(g => g.Key, StringComparer.CurrentCulture))
+        {
+            var cat = new CategoryNode { Name = g.Key };
+            cat.Elements.AddRange(g.OrderBy(e => e.DisplayName, NaturalComparer.Instance));
+            node.Categories.Add(cat);
+        }
+        return node;
+    }
+
+    // ---------- Svojstva ----------
+    public IReadOnlyList<PropertyGroup> GetProperties(int label)
+    {
+        var groups = new List<PropertyGroup>();
+        if (Store.Instances[label] is not IIfcObject obj) return groups;
+
+        foreach (var def in obj.IsDefinedBy.Select(r => r.RelatingPropertyDefinition))
+        {
+            if (def is IIfcPropertySetDefinition set) AddSet(groups, set, null);
+        }
+
+        foreach (var type in obj.IsTypedBy.Select(r => r.RelatingType))
+        {
+            foreach (var set in type.HasPropertySets) AddSet(groups, set, " (tip)");
+        }
+        return groups;
+    }
+
+    private static void AddSet(List<PropertyGroup> groups, IIfcPropertySetDefinition set, string? suffix)
+    {
+        var props = new List<PropertyValue>();
+        switch (set)
+        {
+            case IIfcPropertySet ps:
+                foreach (var p in ps.HasProperties)
+                {
+                    var v = ValueOf(p);
+                    if (!string.IsNullOrEmpty(v)) props.Add(new PropertyValue(p.Name.ToString(), v));
+                }
+                break;
+            case IIfcElementQuantity qs:
+                foreach (var q in qs.Quantities)
+                {
+                    var v = ValueOf(q);
+                    if (!string.IsNullOrEmpty(v)) props.Add(new PropertyValue(q.Name.ToString(), v));
+                }
+                break;
+        }
+        if (props.Count > 0) groups.Add(new PropertyGroup((set.Name?.ToString() ?? "Svojstva") + suffix, props));
+    }
+
+    private static string ValueOf(IIfcProperty p) => p switch
+    {
+        IIfcPropertySingleValue sv => Format(sv.NominalValue?.Value),
+        IIfcPropertyEnumeratedValue ev => string.Join(", ", ev.EnumerationValues.Select(v => Format(v.Value))),
+        IIfcPropertyListValue lv => string.Join(", ", lv.ListValues.Select(v => Format(v.Value))),
+        IIfcPropertyBoundedValue bv => $"{Format(bv.LowerBoundValue?.Value)} – {Format(bv.UpperBoundValue?.Value)}",
+        _ => "",
+    };
+
+    private static string ValueOf(IIfcPhysicalQuantity q) => q switch
+    {
+        IIfcQuantityLength l => Format(l.LengthValue.Value),
+        IIfcQuantityArea a => Format(a.AreaValue.Value),
+        IIfcQuantityVolume v => Format(v.VolumeValue.Value),
+        IIfcQuantityCount c => Format(c.CountValue.Value),
+        IIfcQuantityWeight w => Format(w.WeightValue.Value),
+        IIfcQuantityTime t => Format(t.TimeValue.Value),
+        _ => "",
+    };
+
+    private static string Format(object? v) => v switch
+    {
+        null => "",
+        bool b => b ? "Da" : "Ne",
+        double d => Math.Round(d, 3).ToString(System.Globalization.CultureInfo.CurrentCulture),
+        float f => Math.Round(f, 3).ToString(System.Globalization.CultureInfo.CurrentCulture),
+        _ => v.ToString() switch { "T" or ".T." => "Da", "F" or ".F." => "Ne", var s => s ?? "" },
+    };
+
+    public void Dispose() => Store.Dispose();
+}
+
+/// <summary>Poređenje koje "Zid 2" stavlja pre "Zid 10".</summary>
+internal sealed class NaturalComparer : IComparer<string>
+{
+    public static readonly NaturalComparer Instance = new();
+
+    public int Compare(string? a, string? b)
+    {
+        if (a is null || b is null) return string.Compare(a, b, StringComparison.CurrentCulture);
+        int i = 0, j = 0;
+        while (i < a.Length && j < b.Length)
+        {
+            if (char.IsDigit(a[i]) && char.IsDigit(b[j]))
+            {
+                int si = i, sj = j;
+                while (i < a.Length && char.IsDigit(a[i])) i++;
+                while (j < b.Length && char.IsDigit(b[j])) j++;
+                var na = a[si..i].TrimStart('0'); var nb = b[sj..j].TrimStart('0');
+                if (na.Length != nb.Length) return na.Length.CompareTo(nb.Length);
+                var c = string.CompareOrdinal(na, nb);
+                if (c != 0) return c;
+            }
+            else
+            {
+                var c = string.Compare(a[i].ToString(), b[j].ToString(), StringComparison.CurrentCultureIgnoreCase);
+                if (c != 0) return c;
+                i++; j++;
+            }
+        }
+        return (a.Length - i).CompareTo(b.Length - j);
+    }
+}

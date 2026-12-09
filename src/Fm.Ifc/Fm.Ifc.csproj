@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Fm.Ifc</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Xbim.Essentials" Version="6.1.605" />
+    <PackageReference Include="Xbim.ModelGeometry.Scene" Version="6.3.891-netcore" />
+  </ItemGroup>
+</Project>

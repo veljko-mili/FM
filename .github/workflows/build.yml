@@ -1,0 +1,51 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Preuzmi uzorak IFC modela za testove
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force tests/data | Out-Null
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/tests/ifcfiles/public/AC20-FZK-Haus.ifc" -OutFile tests/data/AC20-FZK-Haus.ifc
+
+      - name: Build
+        run: dotnet build FmOdrzavanje.sln -c Release
+
+      - name: Testovi
+        run: dotnet test FmOdrzavanje.sln -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: Publish (Windows x64, sa ugrađenim .NET-om)
+        run: dotnet publish src/Fm.App/Fm.App.csproj -c Release -r win-x64 --self-contained true -o publish/FmOdrzavanje
+
+      - name: Spakuj
+        shell: pwsh
+        run: Compress-Archive -Path publish/FmOdrzavanje/* -DestinationPath publish/FmOdrzavanje-win-x64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FmOdrzavanje-win-x64
+          path: publish/FmOdrzavanje-win-x64.zip
+
+      - name: GitHub Release (za tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: publish/FmOdrzavanje-win-x64.zip
