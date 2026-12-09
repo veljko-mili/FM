@@ -43,12 +43,12 @@ public partial class PlanDialog : Window
 
         if (string.IsNullOrWhiteSpace(_editor.Plan.Name))
         {
-            MessageBox.Show(this, "Unesi naziv aktivnosti.", "Plan", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Ui.Show(this, "Unesi naziv aktivnosti.", "Plan", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (!int.TryParse(_editor.IntervalText.Trim(), out var days) || days < 1)
         {
-            MessageBox.Show(this, "Interval mora biti ceo broj dana (najmanje 1).", "Plan", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Ui.Show(this, "Interval mora biti ceo broj dana (najmanje 1).", "Plan", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         _editor.Plan.IntervalDays = days;
@@ -57,7 +57,7 @@ public partial class PlanDialog : Window
 
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, $"Obrisati plan \"{_editor.Plan.Name}\"?", "Brisanje", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (Ui.Show(this, $"Obrisati plan \"{_editor.Plan.Name}\"?", "Brisanje", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         Deleted = true;
         DialogResult = true;
     }

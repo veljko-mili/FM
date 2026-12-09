@@ -24,7 +24,7 @@ public partial class App : Application
 
     private static void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        MessageBox.Show(e.Exception.Message, "Greška", MessageBoxButton.OK, MessageBoxImage.Error);
+        Ui.Show(e.Exception.Message, "Greška", MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
     }
 }

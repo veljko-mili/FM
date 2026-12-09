@@ -55,7 +55,7 @@ public partial class WorkOrderDialog : Window
     {
         if (string.IsNullOrWhiteSpace(_editor.Order.Title))
         {
-            MessageBox.Show(this, "Unesi naslov naloga.", "Nalog", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Ui.Show(this, "Unesi naslov naloga.", "Nalog", MessageBoxButton.OK, MessageBoxImage.Warning);
             TitleBox.Focus();
             return false;
         }
@@ -64,7 +64,7 @@ public partial class WorkOrderDialog : Window
         else if (decimal.TryParse(cost, NumberStyles.Number, CultureInfo.CurrentCulture, out var c) && c >= 0) _editor.Order.Cost = c;
         else
         {
-            MessageBox.Show(this, "Trošak mora biti broj (npr. 1500 ili 1.500,50).", "Nalog", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Ui.Show(this, "Trošak mora biti broj (npr. 1500 ili 1.500,50).", "Nalog", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
         return true;
@@ -81,7 +81,7 @@ public partial class WorkOrderDialog : Window
 
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, $"Obrisati nalog #{_editor.Order.Number}?", "Brisanje", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (Ui.Show(this, $"Obrisati nalog #{_editor.Order.Number}?", "Brisanje", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         Outcome = WorkOrderDialogResult.Deleted;
         DialogResult = true;
     }

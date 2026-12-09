@@ -47,6 +47,11 @@ public partial class ModelView : UserControl
     /// <summary>Novi preventivni plan, popunjen podacima izabranog elementa.</summary>
     public event Action<MaintenancePlan>? NewPlanRequested;
 
+    // Za testove
+    internal bool IsModelLoaded => _model is not null;
+    internal int MeshCount => _labelByModel.Count;
+    internal IfcModel? LoadedModel => _model;
+
     public ModelView()
     {
         InitializeComponent();
@@ -94,7 +99,7 @@ public partial class ModelView : UserControl
     {
         if (_vm?.HasProject != true)
         {
-            MessageBox.Show(Window.GetWindow(this), "Prvo otvori ili napravi projekat.", "Model", MessageBoxButton.OK, MessageBoxImage.Information);
+            Ui.Show(Window.GetWindow(this), "Prvo otvori ili napravi projekat.", "Model", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var dlg = new OpenFileDialog { Filter = "IFC model (*.ifc)|*.ifc", Title = "Izaberi IFC model eksportovan iz Revita" };
@@ -104,7 +109,7 @@ public partial class ModelView : UserControl
         try { path = _vm.ImportModel(dlg.FileName); }
         catch (Exception ex)
         {
-            MessageBox.Show(Window.GetWindow(this), "Model nije mogao da se kopira u projekat:\n" + ex.Message, "Model", MessageBoxButton.OK, MessageBoxImage.Error);
+            Ui.Show(Window.GetWindow(this), "Model nije mogao da se kopira u projekat:\n" + ex.Message, "Model", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
         _loadedPath = null;
@@ -166,7 +171,7 @@ public partial class ModelView : UserControl
             if (geometryError is not null)
             {
                 StatusText.Text += " · 3D nije dostupan";
-                MessageBox.Show(Window.GetWindow(this),
+                Ui.Show(Window.GetWindow(this),
                     "Stablo i svojstva su učitani, ali 3D geometrija nije mogla da se napravi:\n" + geometryError,
                     "Model", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
@@ -182,7 +187,7 @@ public partial class ModelView : UserControl
         {
             StatusText.Text = "Greška pri učitavanju modela.";
             EmptyText.Visibility = Visibility.Visible;
-            MessageBox.Show(Window.GetWindow(this), "IFC model nije mogao da se učita:\n" + ex.Message, "Model", MessageBoxButton.OK, MessageBoxImage.Error);
+            Ui.Show(Window.GetWindow(this), "IFC model nije mogao da se učita:\n" + ex.Message, "Model", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -274,7 +279,7 @@ public partial class ModelView : UserControl
             return;
         }
         if (_model.ByGlobalId.TryGetValue(guid, out var el)) Select(el.Label, zoom: true);
-        else MessageBox.Show(Window.GetWindow(this), "Element nije pronađen u trenutno učitanom modelu.", "Model", MessageBoxButton.OK, MessageBoxImage.Information);
+        else Ui.Show(Window.GetWindow(this), "Element nije pronađen u trenutno učitanom modelu.", "Model", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void ZoomTo(int label)

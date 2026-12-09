@@ -34,7 +34,7 @@ public partial class MainWindow : Window
         try { _vm.OpenProject(last); }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Poslednji projekat nije mogao da se otvori:\n{ex.Message}", "Projekat", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Ui.Show(this, $"Poslednji projekat nije mogao da se otvori:\n{ex.Message}", "Projekat", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -72,7 +72,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Projekat nije mogao da se otvori:\n{ex.Message}", "Projekat", MessageBoxButton.OK, MessageBoxImage.Error);
+            Ui.Show(this, $"Projekat nije mogao da se otvori:\n{ex.Message}", "Projekat", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -93,7 +93,7 @@ public partial class MainWindow : Window
         };
         if (dlg.ShowDialog(this) != true) return;
         _vm.ExportOrdersCsv(dlg.FileName);
-        MessageBox.Show(this, "Nalozi su izvezeni.", "Izvoz", MessageBoxButton.OK, MessageBoxImage.Information);
+        Ui.Show(this, "Nalozi su izvezeni.", "Izvoz", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
@@ -128,7 +128,7 @@ public partial class MainWindow : Window
     private void OrderInModel_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedOrderRow?.Order is { ElementGuid: { Length: > 0 } guid }) ShowInModel(guid);
-        else MessageBox.Show(this, "Izabrani nalog nije vezan za element modela.", "Model", MessageBoxButton.OK, MessageBoxImage.Information);
+        else Ui.Show(this, "Izabrani nalog nije vezan za element modela.", "Model", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void EditOrder(WorkOrder order)
@@ -153,7 +153,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Nalog", MessageBoxButton.OK, MessageBoxImage.Error);
+            Ui.Show(this, ex.Message, "Nalog", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -191,14 +191,14 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Plan", MessageBoxButton.OK, MessageBoxImage.Error);
+            Ui.Show(this, ex.Message, "Plan", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
     private void PlanDone_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedPlanRow is not { } r) return;
-        if (MessageBox.Show(this, $"Označiti \"{r.Name}\" kao izvršeno danas?", "Preventiva", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+        if (Ui.Show(this, $"Označiti \"{r.Name}\" kao izvršeno danas?", "Preventiva", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             _vm.MarkPlanDone(r.Plan);
     }
 
