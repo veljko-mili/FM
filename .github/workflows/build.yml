@@ -41,17 +41,6 @@ jobs:
           path: TestResults/screenshots
           if-no-files-found: ignore
 
-      - name: Snimci u log (privremeno, za proveru izgleda)
-        if: always()
-        shell: pwsh
-        run: |
-          Get-ChildItem TestResults/screenshots/*.png | ForEach-Object {
-            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
-            Write-Output "SHOT-BEGIN $($_.Name)"
-            for ($i = 0; $i -lt $b.Length; $i += 3000) { Write-Output ("SHOT|" + $b.Substring($i, [Math]::Min(3000, $b.Length - $i))) }
-            Write-Output "SHOT-END"
-          }
-
       - name: Publish (Windows x64, sa ugrađenim .NET-om)
         run: dotnet publish src/Fm.App/Fm.App.csproj -c Release -r win-x64 --self-contained true -o publish/FmOdrzavanje
 
